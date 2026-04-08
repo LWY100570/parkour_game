@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>网页跑酷游戏</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+        }
+
+        .game-container {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+        }
+
+        h1 {
+            color: white;
+            text-align: center;
+            margin-bottom: 20px;
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+        }
+
+        #gameCanvas {
+            background: linear-gradient(to bottom, #87CEEB, #E0F6FF);
+            border-radius: 10px;
+            display: block;
+            margin: 0 auto;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        .game-info {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 20px;
+            color: white;
+            font-size: 1.2em;
+        }
+
+        .controls {
+            text-align: center;
+            margin-top: 20px;
+            color: white;
+        }
+
+        .controls p {
+            margin: 5px 0;
+        }
+
+        .game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 40px;
+            border-radius: 20px;
+            text-align: center;
+            display: none;
+        }
+
+        .game-over h2 {
+            font-size: 2em;
+            margin-bottom: 20px;
+        }
+
+        .game-over button {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            font-size: 1.1em;
+            border-radius: 10px;
+            cursor: pointer;
+            margin: 10px;
+            transition: background 0.3s;
+        }
+
+        .game-over button:hover {
+            background: #45a049;
+        }
+
+        .game-over button:last-child {
+            background: #f44336;
+        }
+
+        .game-over button:last-child:hover {
+            background: #da190b;
+        }
+
+        .start-screen {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(255, 255, 255, 0.95);
+            color: #333;
+            padding: 50px;
+            border-radius: 20px;
+            text-align: center;
+        }
+
+        .start-screen h2 {
+            font-size: 2.5em;
+            margin-bottom: 20px;
+            color: #667eea;
+        }
+
+        .start-screen p {
+            font-size: 1.2em;
+            margin: 10px 0;
+            color: #666;
+        }
+
+        .start-screen button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 20px 40px;
+            font-size: 1.2em;
+            border-radius: 15px;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: transform 0.3s;
+        }
+
+        .start-screen button:hover {
+            transform: scale(1.05);
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1>跑酷游戏</h1>
+        <canvas id="gameCanvas" width="800" height="400"></canvas>
+        <div class="game-info">
+            <div>分数: <span id="score">0</span></div>
+            <div>最高分: <span id="highScore">0</span></div>
+        </div>
+        <div class="controls">
+            <p>按空格键跳跃 | 按向下箭头键滑行</p>
+        </div>
+    </div>
+
+    <div class="start-screen" id="startScreen">
+        <h2>欢迎来到跑酷游戏！</h2>
+        <p>避开障碍物，跑得越远越好！</p>
+        <p>空格键跳跃，↓键滑行</p>
+        <button onclick="startGame()">开始游戏</button>
+    </div>
+
+    <div class="game-over" id="gameOver">
+        <h2>游戏结束！</h2>
+        <p>你的分数: <span id="finalScore">0</span></p>
+        <button onclick="startGame()">重新开始</button>
+        <button onclick="location.reload()">退出游戏</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let gameRunning = false;
+        let score = 0;
+        let highScore = localStorage.getItem('highScore') || 0;
+        document.getElementById('highScore').textContent = highScore;
+
+        // 游戏角色
+        const player = {
+            x: 100,
+            y: canvas.height - 100,
+            width: 40,
+            height: 60,
+            velocityY: 0,
+            jumping: false,
+            sliding: false,
+            color: '#FF6B6B'
+        };
+
+        // 重力
+        const gravity = 0.8;
+        const jumpPower = -15;
+        const groundY = canvas.height - 100;
+
+        // 障碍物
+        let obstacles = [];
+        let obstacleSpeed = 5;
+        let obstacleSpawnRate = 0.02;
+
+        // 游戏状态
+        let animationId;
+
+        // 绘制玩家
+        function drawPlayer() {
+            ctx.save();
+
+            if (player.sliding) {
+                // 滑行状态
+                ctx.fillStyle = player.color;
+                ctx.fillRect(player.x, player.y + 20, player.width, player.height - 20);
+            } else {
+                // 正常状态
+                ctx.fillStyle = player.color;
+                ctx.fillRect(player.x, player.y, player.width, player.height);
+            }
+
+            // 绘制眼睛
+            ctx.fillStyle = 'white';
+            ctx.fillRect(player.x + 10, player.y + 15, 8, 8);
+            ctx.fillRect(player.x + 22, player.y + 15, 8, 8);
+
+            ctx.restore();
+        }
+
+        // 绘制障碍物
+        function drawObstacles() {
+            ctx.fillStyle = '#4ECDC4';
+            obstacles.forEach(obstacle => {
+                ctx.fillRect(obstacle.x, obstacle.y, obstacle.width, obstacle.height);
+
+                // 添加纹理
+                ctx.strokeStyle = '#45B7B8';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(obstacle.x, obstacle.y, obstacle.width, obstacle.height);
+            });
+        }
+
+        // 更新玩家位置
+        function updatePlayer() {
+            if (player.jumping) {
+                player.velocityY += gravity;
+                player.y += player.velocityY;
+
+                if (player.y >= groundY) {
+                    player.y = groundY;
+                    player.jumping = false;
+                    player.velocityY = 0;
+                    player.sliding = false;
+                }
+            }
+
+            if (player.sliding && !player.jumping) {
+                player.sliding = true;
+            } else if (!player.jumping) {
+                player.sliding = false;
+            }
+        }
+
+        // 生成障碍物
+        function spawnObstacle() {
+            if (Math.random() < obstacleSpawnRate) {
+                const types = [
+                    { width: 30, height: 40, y: canvas.height - 140 },
+                    { width: 25, height: 60, y: canvas.height - 160 },
+                    { width: 35, height: 30, y: canvas.height - 130 }
+                ];
+
+                const type = types[Math.floor(Math.random() * types.length)];
+                obstacles.push({
+                    x: canvas.width,
+                    y: type.y,
+                    width: type.width,
+                    height: type.height,
+                    passed: false
+                });
+            }
+        }
+
+        // 更新障碍物位置
+        function updateObstacles() {
+            obstacles.forEach(obstacle => {
+                obstacle.x -= obstacleSpeed;
+
+                // 检测碰撞
+                if (checkCollision(player, obstacle)) {
+                    gameOver();
+                }
+
+                // 计分
+                if (!obstacle.passed && obstacle.x + obstacle.width < player.x) {
+                    obstacle.passed = true;
+                    score++;
+                    document.getElementById('score').textContent = score;
+
+                    // 增加难度
+                    if (score % 5 === 0) {
+                        obstacleSpeed += 0.5;
+                    }
+                }
+            });
+
+            // 移除屏幕外的障碍物
+            obstacles = obstacles.filter(obstacle => obstacle.x + obstacle.width > 0);
+        }
+
+        // 碰撞检测
+        function checkCollision(player, obstacle) {
+            const playerBottom = player.y + player.height;
+            const playerTop = player.sliding ? player.y + 20 : player.y;
+            const playerLeft = player.x;
+            const playerRight = player.x + player.width;
+
+            const obstacleBottom = obstacle.y + obstacle.height;
+            const obstacleTop = obstacle.y;
+            const obstacleLeft = obstacle.x;
+            const obstacleRight = obstacle.x + obstacle.width;
+
+            return playerRight > obstacleLeft &&
+                   playerLeft < obstacleRight &&
+                   playerBottom > obstacleTop &&
+                   playerTop < obstacleBottom;
+        }
+
+        // 绘制地面
+        function drawGround() {
+            ctx.fillStyle = '#8B7355';
+            ctx.fillRect(0, canvas.height - 40, canvas.width, 40);
+
+            // 绘制地面纹理
+            ctx.strokeStyle = '#654321';
+            ctx.lineWidth = 1;
+            for (let i = 0; i < canvas.width; i += 20) {
+                ctx.beginPath();
+                ctx.moveTo(i, canvas.height - 40);
+                ctx.lineTo(i, canvas.height);
+                ctx.stroke();
+            }
+        }
+
+        // 游戏主循环
+        function gameLoop() {
+            // 清空画布
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 绘制天空
+            const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            gradient.addColorStop(0, '#87CEEB');
+            gradient.addColorStop(1, '#E0F6FF');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height - 40);
+
+            drawGround();
+            drawObstacles();
+            drawPlayer();
+            updatePlayer();
+            spawnObstacle();
+            updateObstacles();
+
+            if (gameRunning) {
+                animationId = requestAnimationFrame(gameLoop);
+            }
+        }
+
+        // 跳跃
+        function jump() {
+            if (!player.jumping && !player.sliding) {
+                player.jumping = true;
+                player.velocityY = jumpPower;
+            }
+        }
+
+        // 滑行
+        function slide() {
+            if (!player.jumping) {
+                player.sliding = true;
+                setTimeout(() => {
+                    player.sliding = false;
+                }, 500);
+            }
+        }
+
+        // 键盘控制
+        document.addEventListener('keydown', (e) => {
+            if (!gameRunning) return;
+
+            if (e.code === 'Space') {
+                e.preventDefault();
+                jump();
+            } else if (e.code === 'ArrowDown') {
+                e.preventDefault();
+                slide();
+            }
+        });
+
+        // 开始游戏
+        function startGame() {
+            gameRunning = true;
+            score = 0;
+            document.getElementById('score').textContent = '0';
+            document.getElementById('startScreen').style.display = 'none';
+            document.getElementById('gameOver').style.display = 'none';
+
+            // 重置游戏状态
+            player.y = groundY;
+            player.jumping = false;
+            player.velocityY = 0;
+            player.sliding = false;
+            obstacles = [];
+            obstacleSpeed = 5;
+
+            gameLoop();
+        }
+
+        // 游戏结束
+        function gameOver() {
+            gameRunning = false;
+
+            // 更新最高分
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('highScore', highScore);
+                document.getElementById('highScore').textContent = highScore;
+            }
+
+            document.getElementById('finalScore').textContent = score;
+            document.getElementById('gameOver').style.display = 'block';
+        }
+
+        // 初始化游戏
+        function init() {
+            document.getElementById('startScreen').style.display = 'block';
+        }
+
+        init();
+    </script>
+</body>
+</html>
